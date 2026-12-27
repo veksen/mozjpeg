@@ -1098,6 +1098,14 @@ EXTERN(void) jsimd_quantize_mmi
 EXTERN(void) jsimd_quantize_altivec
   (JCOEFPTR coef_block, DCTELEM *divisors, DCTELEM *workspace);
 
+/* Trellis Quantization */
+EXTERN(void *) jsimd_init_quantize_trellis_avx2(j_compress_ptr cinfo);
+EXTERN(int) jsimd_quantize_trellis_avx2
+  (void *workspace, JBLOCKROW coef_blocks, JBLOCKROW src,
+   JDIMENSION num_blocks, int Ss, int Se, const UINT16 *quantval,
+   const char *dc_sizes, const char *ac_sizes, double lambda_num,
+   double lambda_den, int num_dc_candidates, JCOEF *last_dc_val);
+
 /* Floating Point Quantization */
 EXTERN(void) jsimd_quantize_float_3dnow
   (JCOEFPTR coef_block, FAST_FLOAT *divisors, FAST_FLOAT *workspace);

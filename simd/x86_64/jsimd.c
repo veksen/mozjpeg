@@ -857,6 +857,45 @@ jsimd_quantize(JCOEFPTR coef_block, DCTELEM *divisors, DCTELEM *workspace)
     jsimd_quantize_sse2(coef_block, divisors, workspace);
 }
 
+#ifdef WITH_TRELLIS_SIMD
+
+GLOBAL(int)
+jsimd_can_quantize_trellis(void)
+{
+  init_simd();
+
+  if (DCTSIZE != 8)
+    return 0;
+  if (sizeof(JCOEF) != 2)
+    return 0;
+  if (simd_support & JSIMD_AVX2)
+    return 1;
+
+  return 0;
+}
+
+GLOBAL(void *)
+jsimd_init_quantize_trellis(j_compress_ptr cinfo)
+{
+  return jsimd_init_quantize_trellis_avx2(cinfo);
+}
+
+GLOBAL(int)
+jsimd_quantize_trellis(void *workspace, JBLOCKROW coef_blocks, JBLOCKROW src,
+                       JDIMENSION num_blocks, int Ss, int Se,
+                       const UINT16 *quantval, const char *dc_sizes,
+                       const char *ac_sizes, double lambda_num,
+                       double lambda_den, int num_dc_candidates,
+                       JCOEF *last_dc_val)
+{
+  return jsimd_quantize_trellis_avx2(workspace, coef_blocks, src, num_blocks,
+                                     Ss, Se, quantval, dc_sizes, ac_sizes,
+                                     lambda_num, lambda_den, num_dc_candidates,
+                                     last_dc_val);
+}
+
+#endif /* WITH_TRELLIS_SIMD */
+
 GLOBAL(void)
 jsimd_quantize_float(JCOEFPTR coef_block, FAST_FLOAT *divisors,
                      FAST_FLOAT *workspace)

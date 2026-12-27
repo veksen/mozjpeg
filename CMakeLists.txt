@@ -624,10 +624,26 @@ if(WITH_ARITH_DEC)
   set(JPEG_SOURCES ${JPEG_SOURCES} jdarith.c)
 endif()
 
+# SIMD trellis quantization chooses the same coefficients as the C code only if
+# the compiler evaluates floating point expressions as they are written.
+# jcdctmgr.c checks that as well.  Only GCC and Clang have been tested.
+set(WITH_TRELLIS_SIMD 0)
+string(REGEX REPLACE "-fno-[a-z-]*" "" TRELLIS_C_FLAGS "${EFFECTIVE_C_FLAGS}")
+if(WITH_SIMD AND CPU_TYPE STREQUAL "x86_64" AND NOT MSVC AND
+  CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" AND
+  NOT TRELLIS_C_FLAGS MATCHES "-Ofast|-f[a-z-]*math|-ffp-model=[^s]")
+  set(WITH_TRELLIS_SIMD 1)
+  add_definitions(-DWITH_TRELLIS_SIMD)
+endif()
+
 if(WITH_SIMD)
   add_subdirectory(simd)
   if(NEON_INTRINSICS)
     add_definitions(-DNEON_INTRINSICS)
+  endif()
+  if(WITH_TRELLIS_SIMD AND NOT WITH_SIMD)
+    set(WITH_TRELLIS_SIMD 0)
+    remove_definitions(-DWITH_TRELLIS_SIMD)
   endif()
 else()
   message(STATUS "SIMD extensions: None (WITH_SIMD = ${WITH_SIMD})")
@@ -1385,6 +1401,8 @@ foreach(libtype ${TEST_LIBTYPES})
 
       set(MD5_JPEG_3x2_IFAST_PROG 1ee5d2c1a77f2da495f993c8c7cceca5)
       set(MD5_PPM_3x2_IFAST fd283664b3b49127984af0a7f118fccd)
+      set(MD5_JPEG_420_ISLOW_TRELLIS 3ead9b64ff93d9cc0a751d63b41b4814)
+      set(MD5_JPEG_444_ISLOW_TRELLIS_OPT ba373c3dad460f1ac1d3042578ea3688)
       set(MD5_JPEG_420_ISLOW_ARI e986fb0a637a8d833d96e8a6d6d84ea1)
       set(MD5_JPEG_444_ISLOW_PROGARI 0a8f1c8f66e113c3cf635df0a475a617)
       set(MD5_PPM_420M_IFAST_ARI 57251da28a35b46eecb7177d82d10e0e)
@@ -1564,6 +1582,30 @@ foreach(libtype ${TEST_LIBTYPES})
     add_bittest(${djpeg} 3x2-ifast-prog "-dct;fast"
       ${testout}_3x2_ifast.ppm ${testout}_3x2_ifast_prog.jpg
       ${MD5_PPM_3x2_IFAST} ${cjpeg}-${libtype}-3x2-ifast-prog)
+
+    # The results of trellis quantization also depend on how the C compiler
+    # evaluates floating point expressions.
+    if(WITH_TRELLIS_SIMD AND sample_bits EQUAL 8 AND
+      FLOATTEST12 STREQUAL "no-fp-contract")
+      # CC: RGB->YCC  SAMP: h2v2  FDCT: islow  QUANT: trellis  ENT: prog huff
+      add_bittest(${cjpeg} 420-islow-trellis "-sample;2x2;-dct;int"
+        ${testout}_420_islow_trellis.jpg ${TESTIMAGES}/testorig.ppm
+        ${MD5_JPEG_420_ISLOW_TRELLIS})
+
+      # Same, but with the C or SSE2 version of everything
+      add_bittest(${cjpeg} 420-islow-trellis-sse2 "-sample;2x2;-dct;int"
+        ${testout}_420_islow_trellis_sse2.jpg ${TESTIMAGES}/testorig.ppm
+        ${MD5_JPEG_420_ISLOW_TRELLIS})
+      set_tests_properties(${cjpeg}-${libtype}-420-islow-trellis-sse2
+        PROPERTIES ENVIRONMENT "JSIMD_FORCESSE2=1")
+
+      # CC: RGB->YCC  SAMP: fullsize  FDCT: islow  QUANT: trellis
+      # ENT: 2-pass huff
+      add_bittest(${cjpeg} 444-islow-trellis-opt
+        "-baseline;-quality;90;-sample;1x1;-dct;int"
+        ${testout}_444_islow_trellis_opt.jpg ${TESTIMAGES}/testorig.ppm
+        ${MD5_JPEG_444_ISLOW_TRELLIS_OPT})
+    endif()
 
     if(WITH_ARITH_ENC AND sample_bits EQUAL 8)
       # CC: YCC->RGB  SAMP: fullsize/h2v2  FDCT: islow  ENT: arith

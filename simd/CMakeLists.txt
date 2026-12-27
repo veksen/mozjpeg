@@ -206,13 +206,24 @@ foreach(file ${SIMD_SOURCES})
   endif()
 endforeach()
 
+# These use intrinsics, and nothing in them is called unless the CPU supports
+# AVX2.  The results must not depend on whether the compiler flags allow
+# floating point expression contraction.  GCC 12 generates wrong code for
+# _mm256_blendv_epi8() if char is unsigned.
+if(WITH_TRELLIS_SIMD)
+  set(SIMD_C_SOURCES x86_64/jctrellis-avx2.c)
+  set_source_files_properties(${SIMD_C_SOURCES} PROPERTIES COMPILE_FLAGS
+    "-mavx2 -ffp-contract=off -fsigned-char")
+endif()
+
 if(MSVC_IDE OR XCODE)
   set(SIMD_OBJS ${SIMD_OBJS} PARENT_SCOPE)
-  add_library(simd OBJECT ${CPU_TYPE}/jsimd.c)
+  add_library(simd OBJECT ${SIMD_C_SOURCES} ${CPU_TYPE}/jsimd.c)
   add_custom_target(simd-objs DEPENDS ${SIMD_OBJS})
   add_dependencies(simd simd-objs)
 else()
-  add_library(simd OBJECT ${SIMD_SOURCES} ${CPU_TYPE}/jsimd.c)
+  add_library(simd OBJECT ${SIMD_SOURCES} ${SIMD_C_SOURCES}
+    ${CPU_TYPE}/jsimd.c)
 endif()
 if(NOT WIN32 AND (CMAKE_POSITION_INDEPENDENT_CODE OR ENABLE_SHARED))
   set_target_properties(simd PROPERTIES POSITION_INDEPENDENT_CODE 1)
